@@ -21,6 +21,12 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Configure SDK runtime library
+        run: |
+          go mod download
+          sdk_dir="$(go list -f '{{.Dir}}' github.com/NICEXAI/WeWorkFinanceSDK)"
+          echo "LD_LIBRARY_PATH=$sdk_dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+
       - name: Test
         run: go test ./...
 
