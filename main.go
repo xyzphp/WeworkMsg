@@ -40,7 +40,7 @@ func main() {
 
 		b, err := io.ReadAll(request.Body)
 		if err != nil {
-			log.Printf("get_chat_data read body failed remote=%s: %v", request.RemoteAddr, err)
+			debugLogf("get_chat_data read body failed remote=%s: %v", request.RemoteAddr, err)
 			responseError(writer, err)
 			return
 		}
@@ -50,28 +50,28 @@ func main() {
 		proxy := gjson.GetBytes(b, "proxy").String()
 		passwd := gjson.GetBytes(b, "passwd").String()
 		timeout := gjson.GetBytes(b, "timeout").Int()
-		log.Printf("get_chat_data start remote=%s seq=%d limit=%d timeout=%d proxy_set=%t", request.RemoteAddr, seq, limit, timeout, proxy != "")
+		debugLogf("get_chat_data start remote=%s seq=%d limit=%d timeout=%d proxy_set=%t", request.RemoteAddr, seq, limit, timeout, proxy != "")
 
 		//同步消息
 		chatDataList, err := client.GetChatData(seq, limit, proxy, passwd, int(timeout))
 		if err != nil {
-			log.Printf("get_chat_data sync failed remote=%s seq=%d limit=%d: %v", request.RemoteAddr, seq, limit, err)
+			debugLogf("get_chat_data sync failed remote=%s seq=%d limit=%d: %v", request.RemoteAddr, seq, limit, err)
 			responseError(writer, err)
 			return
 		}
 
-		log.Printf("get_chat_data sync completed remote=%s count=%d", request.RemoteAddr, len(chatDataList))
+		debugLogf("get_chat_data sync completed remote=%s count=%d", request.RemoteAddr, len(chatDataList))
 		list := make([]ChatData, 0, len(chatDataList))
 
 		for _, chatData := range chatDataList {
 			//消息解密
 			chatInfo, err := client.DecryptData(chatData.EncryptRandomKey, chatData.EncryptChatMsg, Cfg.RsaPrivateKey)
 			if err != nil {
-				log.Printf("get_chat_data decrypt failed seq=%d msgid=%s: %v", chatData.Seq, chatData.MsgId, err)
+				debugLogf("get_chat_data decrypt failed seq=%d msgid=%s: %v", chatData.Seq, chatData.MsgId, err)
 				responseError(writer, err)
 				return
 			}
-			log.Printf("get_chat_data message seq=%d msgid=%s type=%s", chatData.Seq, chatData.MsgId, chatInfo.Type)
+			debugLogf("get_chat_data message seq=%d msgid=%s type=%s", chatData.Seq, chatData.MsgId, chatInfo.Type)
 
 			var cd ChatData
 
@@ -81,7 +81,7 @@ func main() {
 
 			cd.Message, err = decodeChatMessage(chatInfo)
 			if err != nil {
-				log.Printf("get_chat_data decode failed seq=%d msgid=%s type=%s: %v", chatData.Seq, chatData.MsgId, chatInfo.Type, err)
+				debugLogf("get_chat_data decode failed seq=%d msgid=%s type=%s: %v", chatData.Seq, chatData.MsgId, chatInfo.Type, err)
 				responseError(writer, err)
 				return
 			}
@@ -89,7 +89,7 @@ func main() {
 			list = append(list, cd)
 		}
 
-		log.Printf("get_chat_data success remote=%s returned=%d", request.RemoteAddr, len(list))
+		debugLogf("get_chat_data success remote=%s returned=%d", request.RemoteAddr, len(list))
 		responseOk(writer, list)
 	})
 	http.HandleFunc("/get_media_data", func(writer http.ResponseWriter, request *http.Request) {
@@ -97,7 +97,7 @@ func main() {
 
 		b, err := io.ReadAll(request.Body)
 		if err != nil {
-			log.Printf("get_media_data read body failed remote=%s: %v", request.RemoteAddr, err)
+			debugLogf("get_media_data read body failed remote=%s: %v", request.RemoteAddr, err)
 			responseError(writer, err)
 			return
 		}
@@ -106,7 +106,7 @@ func main() {
 		proxy := gjson.GetBytes(b, "proxy").String()
 		passwd := gjson.GetBytes(b, "passwd").String()
 		timeout := gjson.GetBytes(b, "timeout").Int()
-		log.Printf("get_media_data start remote=%s sdk_file_id=%s timeout=%d proxy_set=%t", request.RemoteAddr, sdkfileid, timeout, proxy != "")
+		debugLogf("get_media_data start remote=%s sdk_file_id=%s timeout=%d proxy_set=%t", request.RemoteAddr, sdkfileid, timeout, proxy != "")
 
 		isFinish := false
 		buffer := bytes.Buffer{}
@@ -115,7 +115,7 @@ func main() {
 			//获取媒体数据
 			mediaData, err := client.GetMediaData(indexBuf, sdkfileid, proxy, passwd, int(timeout))
 			if err != nil {
-				log.Printf("get_media_data fetch failed sdk_file_id=%s: %v", sdkfileid, err)
+				debugLogf("get_media_data fetch failed sdk_file_id=%s: %v", sdkfileid, err)
 				responseError(writer, err)
 				return
 			}
@@ -126,11 +126,11 @@ func main() {
 			indexBuf = mediaData.OutIndexBuf
 		}
 
-		log.Printf("get_media_data success sdk_file_id=%s bytes=%d", sdkfileid, buffer.Len())
+		debugLogf("get_media_data success sdk_file_id=%s bytes=%d", sdkfileid, buffer.Len())
 		responseOk(writer, base64.StdEncoding.EncodeToString(buffer.Bytes()))
 	})
 
-	log.Printf("server listening on :%s", Cfg.Port)
+	debugLogf("server listening on :%s", Cfg.Port)
 	server := &http.Server{Addr: ":" + Cfg.Port, Handler: requestLogger(http.DefaultServeMux)}
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Printf("server stopped: %v", err)
@@ -139,10 +139,20 @@ func main() {
 
 func requestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if Cfg == nil || !Cfg.DebugLog {
+			next.ServeHTTP(w, r)
+			return
+		}
 		started := time.Now()
 		next.ServeHTTP(w, r)
 		log.Printf("http request method=%s path=%s remote=%s duration=%s", r.Method, r.URL.Path, r.RemoteAddr, time.Since(started))
 	})
+}
+
+func debugLogf(format string, args ...interface{}) {
+	if Cfg != nil && Cfg.DebugLog {
+		log.Printf(format, args...)
+	}
 }
 
 func responseError(w http.ResponseWriter, err error) {

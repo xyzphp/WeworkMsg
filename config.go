@@ -4,10 +4,13 @@ import (
 	"github.com/joho/godotenv"
 	"log"
 	"os"
+	"strconv"
+	"strings"
 )
 
 type Config struct {
-	Port string
+	Port     string
+	DebugLog bool
 
 	CorpId     string
 	CorpSecret string
@@ -23,6 +26,7 @@ func loadConfig() error {
 	err := godotenv.Load()
 	if err == nil {
 		Cfg.Port = os.Getenv("PORT")
+		Cfg.DebugLog = parseBool(os.Getenv("DEBUG_LOG"))
 
 		Cfg.CorpId = os.Getenv("CORP_ID")
 		Cfg.CorpSecret = os.Getenv("CORP_SECRET")
@@ -39,4 +43,9 @@ func loadConfig() error {
 	}
 
 	return nil
+}
+
+func parseBool(value string) bool {
+	enabled, err := strconv.ParseBool(strings.TrimSpace(value))
+	return err == nil && enabled
 }
