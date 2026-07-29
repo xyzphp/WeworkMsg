@@ -91,6 +91,13 @@ func main() {
 				cd.Message = chatInfo.GetMeetingVoiceCallMessage()
 			case "voiptext":
 				cd.Message = chatInfo.GetVoiptextMessage()
+			case "weapp":
+				message, err := decodeWeAppMessage(chatInfo.GetRawChatMessage())
+				if err != nil {
+					responseError(writer, err)
+					return
+				}
+				cd.Message = message
 			}
 
 			list = append(list, cd)
