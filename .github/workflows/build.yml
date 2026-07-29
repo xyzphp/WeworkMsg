@@ -30,5 +30,24 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Build CLI
-        run: go build ./cmd/wework-cli
+      - name: Build server
+        run: |
+          mkdir -p dist/server-linux-amd64
+          sdk_dir="$(go list -f '{{.Dir}}' github.com/NICEXAI/WeWorkFinanceSDK)"
+          go build -o dist/server-linux-amd64/WeworkMsg .
+          cp "$sdk_dir/lib/libWeWorkFinanceSdk_C.so" dist/server-linux-amd64/
+
+      - name: Build CLI artifacts
+        run: |
+          mkdir -p dist/cli
+          go build -o dist/cli/wework-cli-linux-amd64 ./cmd/wework-cli
+          GOOS=darwin GOARCH=amd64 go build -o dist/cli/wework-cli-darwin-amd64 ./cmd/wework-cli
+          GOOS=darwin GOARCH=arm64 go build -o dist/cli/wework-cli-darwin-arm64 ./cmd/wework-cli
+          GOOS=windows GOARCH=amd64 go build -o dist/cli/wework-cli-windows-amd64.exe ./cmd/wework-cli
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: weworkmsg-build-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
